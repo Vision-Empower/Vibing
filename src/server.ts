@@ -2,8 +2,9 @@ import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import { cors } from "hono/cors";
 import { startQuest, judgeAct, sessionStore, type Theme } from "./game.js";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { serveStatic } from "hono/serve-static";
 
 const app = new Hono();
 
@@ -32,8 +33,14 @@ app.post("/api/game/act", async (c) => {
 });
 
 // Minimal static UI
+// Static: prefer web/dist if available, else public
+app.get('/assets/*', serveStatic({ root: join(process.cwd(), 'web', 'dist') }))
 app.get("/", async (c) => {
-  const html = await readFile(join(process.cwd(), "public", "index.html"), "utf8").catch(() => null);
+  const webIndex = join(process.cwd(), "web", "dist", "index.html");
+  const pubIndex = join(process.cwd(), "public", "index.html");
+  let html: string | null = null;
+  try { await stat(webIndex); html = await readFile(webIndex, 'utf8'); } catch {}
+  if (!html) { try { await stat(pubIndex); html = await readFile(pubIndex, 'utf8'); } catch {} }
   if (html) return c.html(html);
   return c.text("Vibing server running. POST /api/game/start to begin.");
 });
@@ -43,4 +50,3 @@ app.get("/*", async (c) => c.redirect("/"));
 const port = Number(process.env.PORT || 8787);
 console.log(`Vibing listening on http://localhost:${port}`);
 serve({ fetch: app.fetch, port });
-
